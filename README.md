@@ -68,6 +68,74 @@ the manpage taskopenrc(5).
 Optionally, you may add any file extension to the annotation (e.g. 'Notes.txt'), which will instruct
 taskopen to add the same extension to the created file.
 
+## Notes found by task_uuid (move them freely)
+
+The default `notes` action builds the note's path from the task uuid (`~/Notes/tasknotes/<uuid>`). That is simple, but
+the moment you move the note into a project folder or rename it, taskopen no longer finds it and opens a new, empty file.
+
+`scripts/uuidnote` finds the note by a key **inside** the file instead. A note belongs to a task if the first frontmatter
+block contains the task's uuid:
+
+```markdown
+---
+task_uuid: 7c1f2a40-aaaa-bbbb-cccc-000000000001
+---
+# Review the filter design
+```
+
+The file can then live in any folder and have any name. It is plain markdown, so editors and note apps that read
+frontmatter (Obsidian, for example) understand it too.
+
+Setup:
+
+1. Put `scripts/uuidnote` on your `path_ext` (it is installed with the other scripts by `make install`).
+2. Use the action from `examples/uuidnote/taskopenrc`:
+
+```ini
+[General]
+path_ext = ~/.local/share/taskopen/scripts
+
+[Actions]
+notes.target = annotations
+notes.labelregex = ".*"
+notes.regex = "^(Notes|\\[tasknote\\])(\\..*)?"
+notes.command = "uuidnote"
+```
+
+3. Say where your notes live (in your shell profile):
+
+```sh
+export TASKNOTE_ROOT=~/vault              # searched recursively for *.md      (default ~/Notes)
+export TASKNOTE_DIR=~/vault/tasknotes     # where new notes are created        (default $TASKNOTE_ROOT/tasknotes)
+```
+
+Use:
+
+```sh
+task add "Review the filter design"       # task 12
+task 12 annotate Notes                    # or '[tasknote]', the text the Obsidian plugin writes
+taskopen 12                               # no note yet: creates tasknotes/<uuid>.md and opens it in $EDITOR
+mv ~/vault/tasknotes/<uuid>.md ~/vault/Projects/filters/review.md
+taskopen 12                               # opens Projects/filters/review.md
+uuidnote --print <uuid>                   # just print the path (exit 1 if there is no note)
+```
+
+Details:
+
+- `uuidnote` reads `UUID` and `TASK_DESCRIPTION` from the environment that taskopen provides, so the task's text is never
+  placed on a command line. The uuid is validated, and the description is written to a new note as text.
+- If several notes carry the same `task_uuid` (for example a copied note), the newest file is opened and the others are
+  listed on stderr.
+- Only `*.md` files are searched, and only the frontmatter counts: a uuid mentioned in the body does not match.
+- It uses `rg` if available and falls back to `grep -r`. `awk` does the exact check.
+- Tests: `make test`.
+
+### Working with the Obsidian plugin
+
+The [obsidian-tw-task-wiki](https://github.com/monkeyxite/obsidian-tw-task-wiki) fork looks notes up by the same
+`task_uuid` key and annotates tasks with `[tasknote]`. Notes created in Obsidian open from `taskopen`, and notes created
+from `taskopen` open in Obsidian, wherever you move them.
+
 ## Multiple annotations
 
 You can also add weblinks to a task and even mix all kinds of annotations:

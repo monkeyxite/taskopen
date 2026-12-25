@@ -1,3 +1,8 @@
+Unreleased
+
+  - Add scripts/uuidnote: find a task's note by the task_uuid key in its frontmatter, so notes can be moved or renamed.
+  - Add examples/uuidnote/taskopenrc, tests/uuidnote_test.sh and 'make test'.
+
 Bugfixes in taskopen 2.0.4
 
   - Removed dependency to libpcre by using nim-regex instead
