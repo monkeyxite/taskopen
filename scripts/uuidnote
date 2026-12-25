@@ -1,0 +1,81 @@
+#!/bin/bash
+# uuidnote - open the note that belongs to a task, found by the `task_uuid` key in the note's
+# frontmatter. The note can live in any folder and have any name, so you can move and rename it.
+#
+# Usage (as a taskopen action):  notes.command = "uuidnote"      (reads $UUID and $TASK_DESCRIPTION)
+#        by hand:                uuidnote [--print] [<uuid> [<description>]]
+#
+#   TASKNOTE_ROOT  directory searched recursively for *.md          (default: ~/Notes)
+#   TASKNOTE_DIR   where a new note is created                      (default: $TASKNOTE_ROOT/tasknotes)
+#   EDITOR         opens the note                                   (default: vi)
+#   --print        only print the path (creating nothing); exit 1 if there is no note
+#
+# A note matches if the first frontmatter block (between the first two '---' lines) contains
+#   task_uuid: <uuid>
+# Several matches: the newest file is used and the others are listed on stderr.
+# REQUIRES: awk, find; uses rg or grep to narrow the search.
+
+set -u
+print_only=0
+if [ "${1:-}" = "--print" ]; then print_only=1; shift; fi
+
+uuid=${1:-${UUID:-}}
+desc=${2:-${TASK_DESCRIPTION:-}}
+root=${TASKNOTE_ROOT:-$HOME/Notes}
+dir=${TASKNOTE_DIR:-$root/tasknotes}
+
+# the uuid is used in a file name and a pattern: accept only what a uuid looks like
+case "$uuid" in
+    ""|*[!0-9A-Fa-f-]*) echo "uuidnote: missing or invalid task uuid" >&2; exit 2 ;;
+esac
+uuid=$(printf '%s' "$uuid" | tr 'A-F' 'a-f')
+
+# files whose first frontmatter block has the matching key (data is passed to awk, never to a shell)
+in_frontmatter() {
+    # note: `exit` inside a rule still runs END, so the result is carried in a flag
+    awk -v want="$uuid" '
+        NR == 1 { if ($0 !~ /^---[ \t\r]*$/) { done = 1; exit } ; next }
+        /^(---|\.\.\.)[ \t\r]*$/ { done = 1; exit }
+        {
+            line = tolower($0); sub(/\r$/, "", line)
+            if (line ~ /^task_uuid[ \t]*:/) {
+                sub(/^task_uuid[ \t]*:[ \t]*/, "", line); gsub(/["\047 \t]+$/, "", line); gsub(/^["\047]/, "", line)
+                if (line == want) { found = 1; exit }
+            }
+        }
+        END { exit(found ? 0 : 1) }' "$1"
+}
+
+candidates() {
+    if command -v rg >/dev/null 2>&1; then
+        rg -l --no-messages -g '*.md' -i -F -e "$uuid" -- "$root" 2>/dev/null
+    else
+        grep -rl --include='*.md' -i -F -e "$uuid" -- "$root" 2>/dev/null
+    fi
+}
+
+best=""; others=""
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    in_frontmatter "$f" || continue
+    if [ -z "$best" ]; then best=$f
+    elif [ "$f" -nt "$best" ]; then others="$others$best"$'\n'; best=$f
+    else others="$others$f"$'\n'; fi
+done < <(candidates)
+
+if [ -n "$others" ]; then
+    printf 'uuidnote: several notes have this task_uuid; using the newest: %s\nuuidnote: others:\n%s' "$best" "$others" >&2
+fi
+
+if [ -z "$best" ]; then
+    [ "$print_only" = 1 ] && exit 1
+    mkdir -p -- "$dir" || exit 1
+    best=$dir/$uuid.md
+    {
+        printf -- '---\ntask_uuid: %s\n---\n' "$uuid"
+        [ -n "$desc" ] && printf '# %s\n\n' "$desc"
+    } > "$best"
+fi
+
+if [ "$print_only" = 1 ]; then printf '%s\n' "$best"; exit 0; fi
+exec ${EDITOR:-vi} "$best"

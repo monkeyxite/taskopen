@@ -57,3 +57,8 @@ clean:
 	rm taskopen
 
 .PHONY: install clean release
+
+test:
+	bash tests/uuidnote_test.sh
+
+.PHONY: test

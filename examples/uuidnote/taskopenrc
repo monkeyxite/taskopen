@@ -1,0 +1,11 @@
+[General]
+# directory that contains uuidnote (adjust to where you installed the scripts)
+path_ext = ~/.local/share/taskopen/scripts
+
+[Actions]
+# Notes are found by the task_uuid key in their frontmatter, so they can live in any folder.
+# uuidnote reads $UUID and $TASK_DESCRIPTION from the environment; nothing is interpolated into the command line.
+notes.target = annotations
+notes.labelregex = ".*"
+notes.regex = "^(Notes|\\[tasknote\\])(\\..*)?"
+notes.command = "uuidnote"
